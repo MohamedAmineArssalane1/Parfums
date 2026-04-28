@@ -1,4 +1,4 @@
-/* ============================================================
+//* ============================================================
    AYORA PARFUM — APP.JS v2.0
    Updated: New products, city delivery pricing, improved compare, quiz
 ============================================================ */
@@ -28,7 +28,7 @@ async function boot() {
   try {
     const res = await fetch('data.json');
     state.data = await res.json();
-  } catch(e) {
+  } catch {
     state.data = window.__AYORA_DATA__;
   }
   if (!state.data) { console.error('No data!'); return; }
@@ -310,7 +310,7 @@ window.openProductModal = function(id) {
   // Only 5ml and 10ml
   const sizes = el('modal-sizes');
   sizes.innerHTML = ['5ml', '10ml'].map(s => `
-    <button class="size-opt ${s === state.selectedSize ? 'active' : ''}" onclick="selectSize('${s}', ${p.id}, this)">
+    <button class="size-opt ${s === state.selectedSize ? 'active' : ''}" onclick="selectSize('${s}', ${p.id})">
       ${s}
       <span class="size-price">${p.prices[s]} MAD</span>
     </button>
@@ -326,19 +326,15 @@ window.openProductModal = function(id) {
   document.body.style.overflow = 'hidden';
 };
 
-window.selectSize = function(size, id, btn) {
+window.selectSize = function(size) {
   state.selectedSize = size;
   document.querySelectorAll('.size-opt').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
+  event.target.closest('.size-opt').classList.add('active');
 };
 
 function renderSimilar(p) {
-  const pFamily = typeof p.family === 'object' ? p.family.fr : p.family;
-  const similar = state.data.products.filter(x => {
-    if (x.id === p.id) return false;
-    const xFamily = typeof x.family === 'object' ? x.family.fr : x.family;
-    return xFamily === pFamily || x.gender === p.gender;
-  }).slice(0, 2);
+  const similar = state.data.products.filter(x => x.id !== p.id &&
+    (x.family.fr === p.family.fr || x.gender === p.gender)).slice(0, 2);
   const wrap = el('modal-similar');
   if (!wrap) return;
   if (!similar.length) { wrap.innerHTML = ''; return; }
@@ -422,8 +418,7 @@ function renderCart() {
   const footer = el('cart-footer');
   if (!items) return;
 
-  const cartTitle = el('cart-title');
-  if (cartTitle) cartTitle.textContent = state.lang === 'ar' ? 'سلة المشتريات' : 'Mon Panier';
+  el('cart-title').textContent = state.lang === 'ar' ? 'سلة المشتريات' : 'Mon Panier';
 
   if (!state.cart.length) {
     items.innerHTML = `
@@ -463,7 +458,7 @@ function renderCart() {
 
   el('cart-total').textContent = `${total} MAD`;
   el('cart-total-label').textContent = t('total');
-  el('checkout-btn').innerHTML = `✅ ${state.lang === 'ar' ? 'تأكيد الطلب' : 'Confirmer la commande'}`;
+  el('checkout-btn').innerHTML = `💬 ${state.lang === 'ar' ? 'اطلب عبر واتساب' : 'Commander sur WhatsApp'}`;
 
   // Update delivery display
   const deliveryEl = el('cart-delivery-row');
@@ -497,7 +492,6 @@ window.removeFromCart = function(key) {
 function updateCartBadge() {
   const total = state.cart.reduce((s, x) => s + x.qty, 0);
   const badge = el('cart-count');
-  if (!badge) return;
   badge.textContent = total;
   badge.classList.toggle('show', total > 0);
 }
@@ -528,8 +522,7 @@ window.sendWhatsAppOrder = function() {
   const msg = encodeURIComponent(
     `🌹 Commande Ayora Parfum\n\n👤 ${name}\n📍 ${city} — ${address}\n📞 ${phone}\n\n${items}\n\n💰 Sous-total: ${subtotal} MAD\n🚚 Livraison: ${delivery} MAD\n💰 Total: ${total} MAD\n\n🚚 Livraison partout au Maroc`
   );
-  const waNumber = state.data?.brand?.whatsapp || '212623892123';
-  window.open(`https://wa.me/${waNumber}?text=${msg}`, '_blank');
+  window.open(`https://wa.me/212623892123?text=${msg}`, '_blank');
 };
 
 // City search functionality
@@ -620,10 +613,10 @@ window.renderQuizStep = function() {
           </div>
         ` : ''}
         <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-          <button class="btn-primary" onclick="if(${result?.id}){addToCart(${result?.id}, '5ml'); showToast('${state.lang === 'ar' ? 'أُضيف للسلة ✓' : 'Ajouté au panier ✓'}')}">
+          <button class="btn-primary" onclick="addToCart(${result?.id}, '5ml'); showToast('${state.lang === 'ar' ? 'أُضيف للسلة ✓' : 'Ajouté au panier ✓'}')">
             <span>${t('addToCart')}</span>
           </button>
-          <button class="btn-secondary" onclick="if(${result?.id}){openProductModal(${result?.id})}">
+          <button class="btn-secondary" onclick="openProductModal(${result?.id})">
             ${state.lang === 'ar' ? 'عرض التفاصيل' : 'Voir détails'}
           </button>
         </div>
@@ -793,52 +786,3 @@ function el(id) { return document.getElementById(id); }
 
 // ── Init ──
 document.addEventListener('DOMContentLoaded', boot);
-
-// ── Checkout form — highlight button when fields are filled ──
-function initCheckoutHint() {
-  const fields = ['order-name', 'order-address', 'order-phone'];
-  const allInputs = [...fields.map(id => el(id)), el('order-city-display')].filter(Boolean);
-
-  function checkFields() {
-    const name    = el('order-name')?.value?.trim();
-    const city    = el('order-city-select')?.value?.trim();
-    const address = el('order-address')?.value?.trim();
-    const phone   = el('order-phone')?.value?.trim();
-    const btn     = el('checkout-btn');
-    const hint    = el('checkout-hint');
-    if (!btn) return;
-
-    const allFilled = name && city && address && phone;
-    if (allFilled) {
-      btn.classList.add('pulse-ready');
-      if (hint) {
-        hint.style.display = 'flex';
-        const hintText = document.getElementById('checkout-hint-text');
-        if (hintText) hintText.textContent = state.lang === 'ar'
-          ? '! اضغط هنا لإتمام طلبك'
-          : 'Appuyez pour finaliser votre commande !';
-      }
-    } else {
-      btn.classList.remove('pulse-ready');
-      if (hint) hint.style.display = 'none';
-    }
-  }
-
-  // Attach listeners when cart opens
-  document.addEventListener('input', function(e) {
-    if (['order-name','order-address','order-phone','order-city-display'].includes(e.target.id)) {
-      checkFields();
-    }
-  });
-
-  // Re-check after city selection from dropdown
-  const origSelectCity = window.selectCity;
-  if (typeof origSelectCity === 'function') {
-    window.selectCity = function(name, price) {
-      origSelectCity(name, price);
-      setTimeout(checkFields, 50);
-    };
-  }
-}
-
-document.addEventListener('DOMContentLoaded', initCheckoutHint);
